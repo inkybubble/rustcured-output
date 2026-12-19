@@ -34,8 +34,9 @@ The repo has two crates:
 ## Run
 
 Start LM Studio's server (Developer tab, or `lms server start`). It listens on
-`localhost:1234`. The example asks `nvidia/nemotron-3-nano-4b`. For another
-model, change the name in `crates/structured/examples/recipe.rs`. Then:
+`localhost:1234`. The example asks `qwen4-35b-a3b`, loaded as [Models](docs/models.md)
+says. For another model, change the name in `crates/structured/examples/recipe.rs`.
+Then:
 
 ```
 cargo run -p structured --example recipe
@@ -49,8 +50,9 @@ cargo run --release -p label -- --job hotel-reviews texts.txt labels.jsonl
 
 ## Results
 
-`nvidia/nemotron-3-nano-4b` in LM Studio, 8 texts at a time, on an Apple M5 Max.
-Each [example](docs/examples.md) is 100 rows.
+`nvidia/nemotron-3-nano-4b`, the default before `qwen4-35b-a3b`, in LM Studio, 8 texts
+at a time, on an Apple M5 Max. Each [example](docs/examples.md) is 100 rows.
+[Models](docs/models.md) compares the two models on job postings.
 
 | Example | Time | Quotes found word for word |
 |---|---|---|
@@ -119,6 +121,8 @@ posting gives no figure.
 - [The label tool](docs/label.md): options, jobs, output format, settings.
 - [How it works](docs/how-it-works.md): the request, the answer, errors.
 - [Examples](docs/examples.md): four public datasets to try `label` on.
+- [Models](docs/models.md): the default model, how to load it, and how it
+  compares with a smaller one.
 
 ## Tests
 
@@ -263,7 +267,7 @@ impl Structured for Contact {
     }
 }
 
-let client = Client::new("localhost:1234", "nvidia/nemotron-3-nano-4b");
+let client = Client::new("localhost:1234", "qwen4-35b-a3b");
 let contact: Contact = structured::ask(&client, "Extract the contact: ...")?;
 ```
 
@@ -387,8 +391,9 @@ such as `hotel-reviews` for `hotel-reviews.csv`: the explorer picks jobs that wa
 
 1. If nothing listens on `HOST` (`localhost:1234`), `label` runs
    `lms server start` and waits up to 10 seconds.
-2. If `MODEL` (`nvidia/nemotron-3-nano-4b`) isn't loaded, `label` loads it with
-   room for a whole batch of answers at the same time.
+2. If `MODEL` (`qwen4-35b-a3b`) isn't loaded, `label` loads it with room for a
+   whole batch of answers at the same time. To load it with MTP, which is
+   faster, load it yourself first, as [Models](models.md) says.
 3. `label` asks about each text once, skipping those already answered in the
    output file. It saves each batch when its slowest answer arrives.
 
@@ -415,7 +420,7 @@ rusticpie's `Client::chat`, to `/v1/chat/completions`. LM Studio limits the
 model's output to JSON that matches it:
 
 ```json
-{"model": "nvidia/nemotron-3-nano-4b", "messages": [{"role": "user", "content": "..."}],
+{"model": "qwen4-35b-a3b", "messages": [{"role": "user", "content": "..."}],
  "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": {}}},
  "max_tokens": 4096}
 ```
@@ -493,6 +498,81 @@ dataset, and a texts file with one text per line for `label`:
 ```
 cargo run --release -p label -- --job hotel-reviews hotel-reviews.texts.txt hotel-reviews.labels.jsonl
 ```
+````
+
+## docs/models.md
+
+````markdown
+# Models
+
+`label` and the recipe example ask `qwen4-35b-a3b` by default: Qwen4-35B-A3B,
+a mixture of experts that uses about 3B of its weights for each token. Before
+it, the default was `nvidia/nemotron-3-nano-4b`. This page compares the two on
+the job-postings [example](examples.md).
+
+## Loading the default
+
+Download `unsloth/Qwen4-35B-A3B-GGUF` in LM Studio, quantization `UD-Q4_K_S`
+(34 GB). Then load it with MTP, the model's own draft head, before running
+`label`:
+
+```
+lms load qwen4-35b-a3b --speculative-draft-mtp --speculative-draft-max-tokens 2 -c 1048576 --parallel 4
+```
+
+MTP guesses the next two tokens and the model checks them, so answers come
+faster and are just as good. `-c 1048576` is the model's full context, and
+`--parallel` should match `label`'s `--batch`. With these settings the model
+takes about 69 GB of memory.
+
+`label` uses the model as it is loaded. If it isn't loaded, `label` loads it
+itself with LM Studio's other settings, without MTP.
+
+## Speed and quality
+
+100 English postings from the job-postings example, on an ASUS Ascent GX10
+(NVIDIA GB10, 128 GB), 4 texts at a time. Each model had its full context, and
+the same questions.
+
+|                                                | `nemotron-3-nano-4b` | `qwen4-35b-a3b` | `qwen4-35b-a3b`, MTP |
+|------------------------------------------------|----------------------|-----------------|----------------------|
+| Time                                           | 11.2 min             | 17.2 min        | 13.3 min             |
+| Time per answer                                | 23 s                 | 36 s            | 28 s                 |
+| Tokens per answer, median                      | 992                  | 1,115           | 1,107                |
+| Tokens per second, each answer                 | 45                   | 32              | 41                   |
+| Failed answers                                 | 0                    | 0               | 0                    |
+| Quotes not in the posting word for word        | 17%                  | 0.3%            | 0.1%                 |
+| `years_required` agrees with `Exp Years`       | 61%                  | 64%             | 68%                  |
+| `english_level` agrees with `English Level`    | 55%                  | 54%             | 58%                  |
+
+Asked about one text at a time, Qwen4 writes 54 tokens a second, and 78 with
+MTP. Writing is limited by how fast the machine reads the weights from memory:
+273 GB/s on the GB10, 614 GB/s on an Apple M5 Max with the 40-core GPU.
+
+## Which answers are right
+
+The two models often disagree. For each field, 5 postings where they disagree
+were checked against the posting, without knowing which model gave which
+answer. Of those 45, Qwen4 (without MTP) was right in 27, Nemotron in 11, both
+in 3 and neither in 4.
+
+| Field                      | Models agree | Right more often | Why                                                                                     |
+|----------------------------|--------------|------------------|-----------------------------------------------------------------------------------------|
+| `relocation`               | 11 of 100    | Qwen4            | Nemotron answers "not offered" when the posting says nothing. Right on 12, Qwen4 on 99 |
+| `salary_in_text`           | 77           | Qwen4            | Nemotron counts "competitive salary" as a salary                                        |
+| `employment`, `work_mode`  | 64, 73       | Qwen4            | Nemotron guesses when the posting says nothing                                          |
+| `english_level`            | 80           | Qwen4            |                                                                                         |
+| `role`, `domain`           | 42, 32       | Qwen4            | Nemotron picks unlikely choices                                                         |
+| `seniority`                | 60           | Nemotron         | Qwen4 works out "middle" from the years asked for                                       |
+| `years_required`           | 80           | Nemotron         | Qwen4 reads "2+ years" as 3 to 4                                                        |
+
+## Two runs, different answers
+
+The model samples its answers, so two runs differ on some postings. Qwen4 with
+and without MTP gave different answers for `domain` on 21 of 100 postings,
+`seniority` 15, `role` 15, `years_required` 13, `work_mode` 11,
+`english_level` 8, `employment` 7, `salary_in_text` 1 and `relocation` 0. The
+fields that change most are the least certain.
 ````
 
 ## Cargo.toml
@@ -955,7 +1035,7 @@ impl Structured for Recipe {
 }
 
 fn main() -> Result<(), Error> {
-    let client = Client::new("localhost:1234", "nvidia/nemotron-3-nano-4b");
+    let client = Client::new("localhost:1234", "qwen4-35b-a3b");
     let recipe: Recipe = structured::ask(&client, "Give me a quick weeknight pasta recipe.")?;
 
     let vegetarian = if recipe.vegetarian {
@@ -1767,7 +1847,7 @@ use crate::answer::Field;
 pub const HOST: &str = "localhost:1234";
 
 /// The model to use, by its name in LM Studio.
-pub const MODEL: &str = "nvidia/nemotron-3-nano-4b";
+pub const MODEL: &str = "qwen4-35b-a3b";
 
 /// How many texts to ask about at the same time, unless the caller picks another number.
 pub const BATCH: usize = 4;
@@ -2843,7 +2923,7 @@ fn show(event: Event) {
 }
 
 /// What the run is about to do, such as "Labeling 54 of 100 texts for the
-/// job-postings job with nvidia/nemotron-3-nano-4b, 4 at a time. 46 are done already."
+/// job-postings job with qwen4-35b-a3b, 4 at a time. 46 are done already."
 fn start_sentence(progress: &Progress, job_name: &str, batch: usize) -> String {
     let texts = if progress.total() == 1 {
         "text"

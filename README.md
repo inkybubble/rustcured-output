@@ -29,8 +29,9 @@ The repo has two crates:
 ## Run
 
 Start LM Studio's server (Developer tab, or `lms server start`). It listens on
-`localhost:1234`. The example asks `nvidia/nemotron-3-nano-4b`. For another
-model, change the name in `crates/structured/examples/recipe.rs`. Then:
+`localhost:1234`. The example asks `qwen4-35b-a3b`, loaded as [Models](docs/models.md)
+says. For another model, change the name in `crates/structured/examples/recipe.rs`.
+Then:
 
 ```
 cargo run -p structured --example recipe
@@ -44,8 +45,9 @@ cargo run --release -p label -- --job hotel-reviews texts.txt labels.jsonl
 
 ## Results
 
-`nvidia/nemotron-3-nano-4b` in LM Studio, 8 texts at a time, on an Apple M5 Max.
-Each [example](docs/examples.md) is 100 rows.
+`nvidia/nemotron-3-nano-4b`, the default before `qwen4-35b-a3b`, in LM Studio, 8 texts
+at a time, on an Apple M5 Max. Each [example](docs/examples.md) is 100 rows.
+[Models](docs/models.md) compares the two models on job postings.
 
 | Example | Time | Quotes found word for word |
 |---|---|---|
@@ -114,6 +116,8 @@ posting gives no figure.
 - [The label tool](docs/label.md): options, jobs, output format, settings.
 - [How it works](docs/how-it-works.md): the request, the answer, errors.
 - [Examples](docs/examples.md): four public datasets to try `label` on.
+- [Models](docs/models.md): the default model, how to load it, and how it
+  compares with a smaller one.
 
 ## Tests
 

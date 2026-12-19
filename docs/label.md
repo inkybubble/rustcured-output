@@ -103,8 +103,9 @@ such as `hotel-reviews` for `hotel-reviews.csv`: the explorer picks jobs that wa
 
 1. If nothing listens on `HOST` (`localhost:1234`), `label` runs
    `lms server start` and waits up to 10 seconds.
-2. If `MODEL` (`nvidia/nemotron-3-nano-4b`) isn't loaded, `label` loads it with
-   room for a whole batch of answers at the same time.
+2. If `MODEL` (`qwen4-35b-a3b`) isn't loaded, `label` loads it with room for a
+   whole batch of answers at the same time. To load it with MTP, which is
+   faster, load it yourself first, as [Models](models.md) says.
 3. `label` asks about each text once, skipping those already answered in the
    output file. It saves each batch when its slowest answer arrives.
 

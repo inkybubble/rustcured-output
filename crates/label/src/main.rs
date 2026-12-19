@@ -94,7 +94,7 @@ fn show(event: Event) {
 }
 
 /// What the run is about to do, such as "Labeling 54 of 100 texts for the
-/// job-postings job with nvidia/nemotron-3-nano-4b, 4 at a time. 46 are done already."
+/// job-postings job with qwen4-35b-a3b, 4 at a time. 46 are done already."
 fn start_sentence(progress: &Progress, job_name: &str, batch: usize) -> String {
     let texts = if progress.total() == 1 {
         "text"

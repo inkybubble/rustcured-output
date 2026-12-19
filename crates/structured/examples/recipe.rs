@@ -33,7 +33,7 @@ impl Structured for Recipe {
 }
 
 fn main() -> Result<(), Error> {
-    let client = Client::new("localhost:1234", "nvidia/nemotron-3-nano-4b");
+    let client = Client::new("localhost:1234", "qwen4-35b-a3b");
     let recipe: Recipe = structured::ask(&client, "Give me a quick weeknight pasta recipe.")?;
 
     let vegetarian = if recipe.vegetarian {

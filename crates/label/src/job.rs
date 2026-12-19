@@ -12,7 +12,7 @@ use crate::answer::Field;
 pub const HOST: &str = "localhost:1234";
 
 /// The model to use, by its name in LM Studio.
-pub const MODEL: &str = "nvidia/nemotron-3-nano-4b";
+pub const MODEL: &str = "qwen4-35b-a3b";
 
 /// How many texts to ask about at the same time, unless the caller picks another number.
 pub const BATCH: usize = 4;

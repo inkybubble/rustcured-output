@@ -48,7 +48,7 @@ impl Structured for Contact {
     }
 }
 
-let client = Client::new("localhost:1234", "nvidia/nemotron-3-nano-4b");
+let client = Client::new("localhost:1234", "qwen4-35b-a3b");
 let contact: Contact = structured::ask(&client, "Extract the contact: ...")?;
 ```
 

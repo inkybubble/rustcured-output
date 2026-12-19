@@ -7,7 +7,7 @@ rusticpie's `Client::chat`, to `/v1/chat/completions`. LM Studio limits the
 model's output to JSON that matches it:
 
 ```json
-{"model": "nvidia/nemotron-3-nano-4b", "messages": [{"role": "user", "content": "..."}],
+{"model": "qwen4-35b-a3b", "messages": [{"role": "user", "content": "..."}],
  "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": {}}},
  "max_tokens": 4096}
 ```
