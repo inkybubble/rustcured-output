@@ -103,16 +103,18 @@ such as `hotel-reviews` for `hotel-reviews.csv`: the explorer picks jobs that wa
 
 1. If nothing listens on `HOST` (`localhost:1234`), `label` runs
    `lms server start` and waits up to 10 seconds.
-2. If `MODEL` (`qwen4-35b-a3b`) isn't loaded, `label` loads it with room for a
-   whole batch of answers at the same time. To load it with MTP, which is
-   faster, load it yourself first, as [Models](models.md) says.
+2. If `MODEL` (`qwen4-35b-a3b`) isn't loaded, `label` loads it with its full
+   context, room for a whole batch of answers at the same time, and its MTP
+   draft head if it has one. [Models](models.md) says more.
 3. `label` asks about each text once, skipping those already answered in the
-   output file. It saves each batch when its slowest answer arrives.
+   output file. It asks about a batch of texts at the same time, and as soon as
+   one answer arrives, it saves it and asks about the next text.
 
 An answer cut off at `MAX_TOKENS` (4,096 tokens, counting reasoning), or that
 isn't JSON, is saved as a failed line. The next run asks about it again. Other
-errors, such as no reply within `TIMEOUT` (10 minutes), stop the run and lose
-the batch in progress. To continue after a stop, run the same command again.
+errors, such as no reply within `TIMEOUT` (10 minutes), stop the run: `label`
+asks about no more texts, saves the answers already on their way, and stops.
+To continue after a stop, run the same command again.
 `label` refuses an output file whose answers have other fields than the job's.
 
 `HOST`, `MODEL`, `BATCH`, `MAX_TOKENS` and `TIMEOUT` are constants in `job.rs`.

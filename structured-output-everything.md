@@ -34,9 +34,9 @@ The repo has two crates:
 ## Run
 
 Start LM Studio's server (Developer tab, or `lms server start`). It listens on
-`localhost:1234`. The example asks `qwen4-35b-a3b`, loaded as [Models](docs/models.md)
-says. For another model, change the name in `crates/structured/examples/recipe.rs`.
-Then:
+`localhost:1234`. The example asks `qwen4-35b-a3b`. [Models](docs/models.md) says
+how to get it. For another model, change the name in
+`crates/structured/examples/recipe.rs`. Then:
 
 ```
 cargo run -p structured --example recipe
@@ -208,8 +208,9 @@ uses it.
     `latest_by_text` picks the line that counts for each text.
 14. `job.rs`: the settings and the four jobs. Add a job or a field here.
 15. `progress.rs`: `Progress`, a run's counts, time and speeds.
-16. `run.rs`: `ready_client` gets LM Studio ready. `label` asks one batch at a
-    time, one thread per text, and saves each line.
+16. `run.rs`: `ready_client` gets LM Studio ready. `label` keeps a batch of
+    texts asked about at a time, one thread per text, and saves each line as
+    it arrives.
 17. `main.rs`: reads the command line, including `--only` lists, and prints
     the progress.
 ````
@@ -391,16 +392,18 @@ such as `hotel-reviews` for `hotel-reviews.csv`: the explorer picks jobs that wa
 
 1. If nothing listens on `HOST` (`localhost:1234`), `label` runs
    `lms server start` and waits up to 10 seconds.
-2. If `MODEL` (`qwen4-35b-a3b`) isn't loaded, `label` loads it with room for a
-   whole batch of answers at the same time. To load it with MTP, which is
-   faster, load it yourself first, as [Models](models.md) says.
+2. If `MODEL` (`qwen4-35b-a3b`) isn't loaded, `label` loads it with its full
+   context, room for a whole batch of answers at the same time, and its MTP
+   draft head if it has one. [Models](models.md) says more.
 3. `label` asks about each text once, skipping those already answered in the
-   output file. It saves each batch when its slowest answer arrives.
+   output file. It asks about a batch of texts at the same time, and as soon as
+   one answer arrives, it saves it and asks about the next text.
 
 An answer cut off at `MAX_TOKENS` (4,096 tokens, counting reasoning), or that
 isn't JSON, is saved as a failed line. The next run asks about it again. Other
-errors, such as no reply within `TIMEOUT` (10 minutes), stop the run and lose
-the batch in progress. To continue after a stop, run the same command again.
+errors, such as no reply within `TIMEOUT` (10 minutes), stop the run: `label`
+asks about no more texts, saves the answers already on their way, and stops.
+To continue after a stop, run the same command again.
 `label` refuses an output file whose answers have other fields than the job's.
 
 `HOST`, `MODEL`, `BATCH`, `MAX_TOKENS` and `TIMEOUT` are constants in `job.rs`.
@@ -513,41 +516,53 @@ the job-postings [example](examples.md).
 ## Loading the default
 
 Download `unsloth/Qwen4-35B-A3B-GGUF` in LM Studio, quantization `UD-Q4_K_S`
-(34 GB). Then load it with MTP, the model's own draft head, before running
-`label`:
+(34 GB). The file has the model's MTP draft head: it guesses the next tokens
+and the model checks them, so answers come faster and are just as good.
+
+If the model isn't loaded, `label` loads it with MTP, its full context of
+1,048,576 tokens, and room for a batch of answers at a time. That takes about
+69 GB of memory. A model without a draft head, such as
+`nvidia/nemotron-3-nano-4b`, is loaded without MTP.
+
+`label` uses a model that is already loaded as it is. To load it ahead of time
+the way `label` does:
 
 ```
-lms load qwen4-35b-a3b --speculative-draft-mtp --speculative-draft-max-tokens 2 -c 1048576 --parallel 4
+lms load qwen4-35b-a3b --speculative-draft-mtp -c 1048576 --parallel 4
 ```
 
-MTP guesses the next two tokens and the model checks them, so answers come
-faster and are just as good. `-c 1048576` is the model's full context, and
-`--parallel` should match `label`'s `--batch`. With these settings the model
-takes about 69 GB of memory.
-
-`label` uses the model as it is loaded. If it isn't loaded, `label` loads it
-itself with LM Studio's other settings, without MTP.
+`--parallel` should match `label`'s `--batch`.
 
 ## Speed and quality
 
 100 English postings from the job-postings example, on an ASUS Ascent GX10
-(NVIDIA GB10, 128 GB), 4 texts at a time. Each model had its full context, and
-the same questions.
+(NVIDIA GB10, 128 GB), 4 texts at a time, with the same questions. In the
+first three runs, each model was loaded by hand with its full context, the one
+with MTP drafting 2 tokens at a time, and `label` waited for all 4 answers
+before asking about the next 4. In the last, `label` loaded the model itself,
+with its full context and LM Studio's default of 3 draft tokens, and asked
+about the next text as soon as an answer arrived.
 
-|                                                | `nemotron-3-nano-4b` | `qwen4-35b-a3b` | `qwen4-35b-a3b`, MTP |
-|------------------------------------------------|----------------------|-----------------|----------------------|
-| Time                                           | 11.2 min             | 17.2 min        | 13.3 min             |
-| Time per answer                                | 23 s                 | 36 s            | 28 s                 |
-| Tokens per answer, median                      | 992                  | 1,115           | 1,107                |
-| Tokens per second, each answer                 | 45                   | 32              | 41                   |
-| Failed answers                                 | 0                    | 0               | 0                    |
-| Quotes not in the posting word for word        | 17%                  | 0.3%            | 0.1%                 |
-| `years_required` agrees with `Exp Years`       | 61%                  | 64%             | 68%                  |
-| `english_level` agrees with `English Level`    | 55%                  | 54%             | 58%                  |
+|                                                | `nemotron-3-nano-4b` | `qwen4-35b-a3b` | `qwen4-35b-a3b`, MTP | MTP, loaded by `label` |
+|------------------------------------------------|----------------------|-----------------|----------------------|------------------------|
+| Time                                           | 11.2 min             | 17.2 min        | 13.3 min             | 12.3 min               |
+| Time per answer                                | 23 s                 | 36 s            | 28 s                 | 29 s                   |
+| Tokens per answer, median                      | 992                  | 1,115           | 1,107                | 1,108                  |
+| Tokens per second, each answer                 | 45                   | 32              | 41                   | 40                     |
+| Failed answers                                 | 0                    | 0               | 0                    | 0                      |
+| Quotes not in the posting word for word        | 17%                  | 0.3%            | 0.1%                 | 0.1%                   |
+| `years_required` agrees with `Exp Years`       | 61%                  | 64%             | 68%                  | 66%                    |
+| `english_level` agrees with `English Level`    | 55%                  | 54%             | 58%                  | 55%                    |
 
-Asked about one text at a time, Qwen4 writes 54 tokens a second, and 78 with
-MTP. Writing is limited by how fast the machine reads the weights from memory:
-273 GB/s on the GB10, 614 GB/s on an Apple M5 Max with the 40-core GPU.
+Asking about the next text as soon as an answer arrives saved about 5%: the
+same run with the wait for all 4 took 12.9 min. Not more, because each answer
+is written a little slower when 4 are always being written. The run with the
+wait also had LM Studio's default context of 8,192 tokens. The context changes
+the memory, 35 GB instead of 69 GB, but not the speed.
+
+Asked about one text at a time, Qwen4 writes 54 tokens a second, and about 80
+with MTP. Writing is limited by how fast the machine reads the weights from
+memory: 273 GB/s on the GB10, 614 GB/s on an Apple M5 Max with the 40-core GPU.
 
 ## Which answers are right
 
@@ -572,7 +587,9 @@ The model samples its answers, so two runs differ on some postings. Qwen4 with
 and without MTP gave different answers for `domain` on 21 of 100 postings,
 `seniority` 15, `role` 15, `years_required` 13, `work_mode` 11,
 `english_level` 8, `employment` 7, `salary_in_text` 1 and `relocation` 0. The
-fields that change most are the least certain.
+fields that change most are the least certain. It shows in the agreement with
+the dataset too: over three runs with MTP, `years_required` agrees with
+`Exp Years` on 57% to 68%.
 ````
 
 ## Cargo.toml
@@ -2443,7 +2460,7 @@ mod tests {
 //! A program calls `ready_client` once, then `label` with the job and the texts
 //! to work on. Both report what happens through `on_event`, so the caller can
 //! print it or show it in a window. `label` can run on its own thread, and
-//! stops before the next batch once its `stop` flag is set.
+//! asks about no more texts once its `stop` flag is set.
 
 use std::collections::HashSet;
 use std::env;
@@ -2451,11 +2468,11 @@ use std::fs::OpenOptions;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rusticpie::{Client, Json};
-use structured::FullAnswer;
+use rusticpie::Client;
 
 use crate::job::{self, Job};
 use crate::output::{self, Line};
@@ -2475,7 +2492,8 @@ pub type RunError = Box<dyn std::error::Error + Send + Sync>;
 pub enum Event {
     /// Getting LM Studio ready, such as "Starting LM Studio's server on localhost:1234".
     Status(String),
-    /// These texts are being asked about now, all at the same time.
+    /// These texts are being asked about now, all at the same time. Sent each
+    /// time `label` starts asking about another text.
     Asking(Vec<String>),
     /// A line was saved. `progress` has the totals so far.
     Saved { line: Line, progress: Progress },
@@ -2514,8 +2532,11 @@ pub fn ready_client(
 
 /// Asks `job`'s questions about each text of `texts` that has no answer in the
 /// file at `output` yet, `batch` at a time, appending each line as it arrives.
+/// As soon as one answer arrives, the next text is asked about, so `batch`
+/// texts are always being asked about until the last ones.
 /// Texts that failed before are asked again. Repeated texts are asked once.
-/// Stops before the next batch once `stop` is set. Returns the totals at the end.
+/// Asks about no more texts once `stop` is set, and returns when the answers on
+/// their way are saved. Returns the totals at the end.
 ///
 /// Each text is cleaned with `text::clean` first. The cleaned text is what the
 /// model reads, what the quotes are checked against, and what the line saves.
@@ -2542,33 +2563,56 @@ pub fn label(
     let spent_before = progress.spent_seconds();
     let started = Instant::now();
 
-    // `chunks` can't make batches of 0, so a batch size of 0 asks one at a time.
-    for batch in to_ask.chunks(batch.max(1)) {
-        // Relaxed is enough: the flag is the only thing shared, and a batch
-        // started a moment before the stop is fine.
-        if stop.load(Ordering::Relaxed) {
-            break;
-        }
-        on_event(Event::Asking(batch.to_vec()));
-        let replies = ask_all(client, job, &schema, batch);
+    // A batch size of 0 asks one at a time.
+    let batch = batch.max(1);
+    let mut waiting = to_ask.iter();
+    let mut asking: Vec<String> = Vec::new();
+    // An error that stops the run. The answers already on their way are still
+    // saved, then the run returns it.
+    let mut stopped_by = None;
 
-        // Make every line of the batch before saving any, so an error that
-        // stops the run saves nothing from this batch.
-        let spent_seconds = spent_before + started.elapsed().as_secs_f64();
-        let mut lines = Vec::new();
-        for (text, reply) in batch.iter().zip(replies) {
+    thread::scope(|scope| -> Result<(), RunError> {
+        let (sender, replies) = mpsc::channel();
+        loop {
+            // Relaxed is enough: the flag is the only thing shared, and a text
+            // started a moment before the stop is fine.
+            let stopping = stopped_by.is_some() || stop.load(Ordering::Relaxed);
+            let mut started_one = false;
+            while asking.len() < batch && !stopping {
+                let Some(text) = waiting.next() else {
+                    break;
+                };
+                let (sender, schema) = (sender.clone(), &schema);
+                scope.spawn(move || {
+                    let prompt = answer::prompt(job.task, job.fields, text);
+                    // A send fails only once the run has stopped on an error,
+                    // and then nobody is waiting for the answer.
+                    let _ = sender.send((text, structured::ask_json_full(client, &prompt, schema)));
+                });
+                asking.push(text.clone());
+                started_one = true;
+            }
+            if started_one {
+                on_event(Event::Asking(asking.clone()));
+            }
+            if asking.is_empty() {
+                return Ok(());
+            }
+
+            let (text, reply) = replies.recv().expect("a request thread is still running");
+            asking.retain(|other| other != text);
+            let spent_seconds = spent_before + started.elapsed().as_secs_f64();
             let line = match reply {
                 Ok(reply) => Line::answered(text, reply, spent_seconds),
                 // A problem with this one answer: save why, and go on with the others.
                 Err(error) if is_about_one_answer(&error) => {
                     Line::failed(text, &error.to_string(), spent_seconds)
                 }
-                Err(error) => return Err(error.into()),
+                Err(error) => {
+                    stopped_by.get_or_insert(error);
+                    continue;
+                }
             };
-            lines.push(line);
-        }
-
-        for line in lines {
             line.append_to(&mut file)?;
             progress.add(&line);
             on_event(Event::Saved {
@@ -2576,8 +2620,11 @@ pub fn label(
                 progress: progress.clone(),
             });
         }
+    })?;
+    match stopped_by {
+        Some(error) => Err(error.into()),
+        None => Ok(progress),
     }
-    Ok(progress)
 }
 
 /// The totals a run of `job` on `texts` would start from, read from the file at
@@ -2666,36 +2713,6 @@ fn is_about_one_answer(error: &structured::Error) -> bool {
     )
 }
 
-/// Asks `job`'s questions about all `texts` at the same time, one thread each,
-/// and returns each answer, or why there is none, in the same order. `schema`
-/// is the job's answer schema, made once by the caller.
-fn ask_all(
-    client: &Client,
-    job: &Job,
-    schema: &Json,
-    texts: &[String],
-) -> Vec<Result<FullAnswer, structured::Error>> {
-    thread::scope(|scope| {
-        // Start every request before waiting for any of them.
-        let requests: Vec<_> = texts
-            .iter()
-            .map(|text| {
-                scope.spawn(move || {
-                    structured::ask_json_full(
-                        client,
-                        &answer::prompt(job.task, job.fields, text),
-                        schema,
-                    )
-                })
-            })
-            .collect();
-        requests
-            .into_iter()
-            .map(|request| request.join().expect("a request thread panicked"))
-            .collect()
-    })
-}
-
 /// Starts LM Studio's server with its `lms` command, and waits until it listens.
 fn start_server(client: &Client) -> Result<(), RunError> {
     let port = client
@@ -2726,6 +2743,7 @@ fn start_server(client: &Client) -> Result<(), RunError> {
 mod tests {
     use std::fs::{self, File};
 
+    use rusticpie::Json;
     use rusticpie::json::obj;
 
     use super::*;

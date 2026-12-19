@@ -4,7 +4,7 @@
 //! A program calls `ready_client` once, then `label` with the job and the texts
 //! to work on. Both report what happens through `on_event`, so the caller can
 //! print it or show it in a window. `label` can run on its own thread, and
-//! stops before the next batch once its `stop` flag is set.
+//! asks about no more texts once its `stop` flag is set.
 
 use std::collections::HashSet;
 use std::env;
@@ -12,11 +12,11 @@ use std::fs::OpenOptions;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rusticpie::{Client, Json};
-use structured::FullAnswer;
+use rusticpie::Client;
 
 use crate::job::{self, Job};
 use crate::output::{self, Line};
@@ -36,7 +36,8 @@ pub type RunError = Box<dyn std::error::Error + Send + Sync>;
 pub enum Event {
     /// Getting LM Studio ready, such as "Starting LM Studio's server on localhost:1234".
     Status(String),
-    /// These texts are being asked about now, all at the same time.
+    /// These texts are being asked about now, all at the same time. Sent each
+    /// time `label` starts asking about another text.
     Asking(Vec<String>),
     /// A line was saved. `progress` has the totals so far.
     Saved { line: Line, progress: Progress },
@@ -75,8 +76,11 @@ pub fn ready_client(
 
 /// Asks `job`'s questions about each text of `texts` that has no answer in the
 /// file at `output` yet, `batch` at a time, appending each line as it arrives.
+/// As soon as one answer arrives, the next text is asked about, so `batch`
+/// texts are always being asked about until the last ones.
 /// Texts that failed before are asked again. Repeated texts are asked once.
-/// Stops before the next batch once `stop` is set. Returns the totals at the end.
+/// Asks about no more texts once `stop` is set, and returns when the answers on
+/// their way are saved. Returns the totals at the end.
 ///
 /// Each text is cleaned with `text::clean` first. The cleaned text is what the
 /// model reads, what the quotes are checked against, and what the line saves.
@@ -103,33 +107,56 @@ pub fn label(
     let spent_before = progress.spent_seconds();
     let started = Instant::now();
 
-    // `chunks` can't make batches of 0, so a batch size of 0 asks one at a time.
-    for batch in to_ask.chunks(batch.max(1)) {
-        // Relaxed is enough: the flag is the only thing shared, and a batch
-        // started a moment before the stop is fine.
-        if stop.load(Ordering::Relaxed) {
-            break;
-        }
-        on_event(Event::Asking(batch.to_vec()));
-        let replies = ask_all(client, job, &schema, batch);
+    // A batch size of 0 asks one at a time.
+    let batch = batch.max(1);
+    let mut waiting = to_ask.iter();
+    let mut asking: Vec<String> = Vec::new();
+    // An error that stops the run. The answers already on their way are still
+    // saved, then the run returns it.
+    let mut stopped_by = None;
 
-        // Make every line of the batch before saving any, so an error that
-        // stops the run saves nothing from this batch.
-        let spent_seconds = spent_before + started.elapsed().as_secs_f64();
-        let mut lines = Vec::new();
-        for (text, reply) in batch.iter().zip(replies) {
+    thread::scope(|scope| -> Result<(), RunError> {
+        let (sender, replies) = mpsc::channel();
+        loop {
+            // Relaxed is enough: the flag is the only thing shared, and a text
+            // started a moment before the stop is fine.
+            let stopping = stopped_by.is_some() || stop.load(Ordering::Relaxed);
+            let mut started_one = false;
+            while asking.len() < batch && !stopping {
+                let Some(text) = waiting.next() else {
+                    break;
+                };
+                let (sender, schema) = (sender.clone(), &schema);
+                scope.spawn(move || {
+                    let prompt = answer::prompt(job.task, job.fields, text);
+                    // A send fails only once the run has stopped on an error,
+                    // and then nobody is waiting for the answer.
+                    let _ = sender.send((text, structured::ask_json_full(client, &prompt, schema)));
+                });
+                asking.push(text.clone());
+                started_one = true;
+            }
+            if started_one {
+                on_event(Event::Asking(asking.clone()));
+            }
+            if asking.is_empty() {
+                return Ok(());
+            }
+
+            let (text, reply) = replies.recv().expect("a request thread is still running");
+            asking.retain(|other| other != text);
+            let spent_seconds = spent_before + started.elapsed().as_secs_f64();
             let line = match reply {
                 Ok(reply) => Line::answered(text, reply, spent_seconds),
                 // A problem with this one answer: save why, and go on with the others.
                 Err(error) if is_about_one_answer(&error) => {
                     Line::failed(text, &error.to_string(), spent_seconds)
                 }
-                Err(error) => return Err(error.into()),
+                Err(error) => {
+                    stopped_by.get_or_insert(error);
+                    continue;
+                }
             };
-            lines.push(line);
-        }
-
-        for line in lines {
             line.append_to(&mut file)?;
             progress.add(&line);
             on_event(Event::Saved {
@@ -137,8 +164,11 @@ pub fn label(
                 progress: progress.clone(),
             });
         }
+    })?;
+    match stopped_by {
+        Some(error) => Err(error.into()),
+        None => Ok(progress),
     }
-    Ok(progress)
 }
 
 /// The totals a run of `job` on `texts` would start from, read from the file at
@@ -227,36 +257,6 @@ fn is_about_one_answer(error: &structured::Error) -> bool {
     )
 }
 
-/// Asks `job`'s questions about all `texts` at the same time, one thread each,
-/// and returns each answer, or why there is none, in the same order. `schema`
-/// is the job's answer schema, made once by the caller.
-fn ask_all(
-    client: &Client,
-    job: &Job,
-    schema: &Json,
-    texts: &[String],
-) -> Vec<Result<FullAnswer, structured::Error>> {
-    thread::scope(|scope| {
-        // Start every request before waiting for any of them.
-        let requests: Vec<_> = texts
-            .iter()
-            .map(|text| {
-                scope.spawn(move || {
-                    structured::ask_json_full(
-                        client,
-                        &answer::prompt(job.task, job.fields, text),
-                        schema,
-                    )
-                })
-            })
-            .collect();
-        requests
-            .into_iter()
-            .map(|request| request.join().expect("a request thread panicked"))
-            .collect()
-    })
-}
-
 /// Starts LM Studio's server with its `lms` command, and waits until it listens.
 fn start_server(client: &Client) -> Result<(), RunError> {
     let port = client
@@ -287,6 +287,7 @@ fn start_server(client: &Client) -> Result<(), RunError> {
 mod tests {
     use std::fs::{self, File};
 
+    use rusticpie::Json;
     use rusticpie::json::obj;
 
     use super::*;

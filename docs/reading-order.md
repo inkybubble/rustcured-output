@@ -64,7 +64,8 @@ uses it.
     `latest_by_text` picks the line that counts for each text.
 14. `job.rs`: the settings and the four jobs. Add a job or a field here.
 15. `progress.rs`: `Progress`, a run's counts, time and speeds.
-16. `run.rs`: `ready_client` gets LM Studio ready. `label` asks one batch at a
-    time, one thread per text, and saves each line.
+16. `run.rs`: `ready_client` gets LM Studio ready. `label` keeps a batch of
+    texts asked about at a time, one thread per text, and saves each line as
+    it arrives.
 17. `main.rs`: reads the command line, including `--only` lists, and prints
     the progress.

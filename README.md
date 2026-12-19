@@ -29,9 +29,9 @@ The repo has two crates:
 ## Run
 
 Start LM Studio's server (Developer tab, or `lms server start`). It listens on
-`localhost:1234`. The example asks `qwen4-35b-a3b`, loaded as [Models](docs/models.md)
-says. For another model, change the name in `crates/structured/examples/recipe.rs`.
-Then:
+`localhost:1234`. The example asks `qwen4-35b-a3b`. [Models](docs/models.md) says
+how to get it. For another model, change the name in
+`crates/structured/examples/recipe.rs`. Then:
 
 ```
 cargo run -p structured --example recipe
