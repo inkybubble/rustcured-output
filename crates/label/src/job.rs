@@ -18,8 +18,8 @@ pub const MODEL: &str = "qwen4-35b-a3b";
 pub const BATCH: usize = 4;
 
 /// The most tokens one answer may use, counting the model's hidden reasoning.
-/// On the four example jobs, answers took about 1,300 at the median and at
-/// most 2,400.
+/// Answers about job postings take about 1,300 at the median. About 1 in 100
+/// runs past the limit and is cut off.
 pub const MAX_TOKENS: usize = 4096;
 
 /// How long to wait for one answer before deciding the server is stuck.

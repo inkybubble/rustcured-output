@@ -46,7 +46,8 @@ cargo run --release -p label -- --job hotel-reviews texts.txt labels.jsonl
 ## Results
 
 `nvidia/nemotron-3-nano-4b`, the default before `qwen4-35b-a3b`, in LM Studio, 8 texts
-at a time, on an Apple M5 Max. Each [example](docs/examples.md) is 100 rows.
+at a time, on an Apple M5 Max, from before the prompt listed the choices. Each
+[example](docs/examples.md) is 100 rows.
 [Models](docs/models.md) compares the two models on job postings, and has the
 times of `qwen4-35b-a3b` on an M5 Max: 5 to 9 minutes for 100 postings with the
 8-bit MLX build.

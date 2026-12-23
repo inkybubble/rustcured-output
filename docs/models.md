@@ -99,9 +99,9 @@ took 7.1, 9.4, 3.5 and 5.0 minutes, in the order of the table.
 
 ### Loading the MLX builds
 
-Download `qwen/qwen4-35b-a3b` in LM Studio, with its draft model. Set `MODEL` in
-`crates/label/src/job.rs` to `"qwen/qwen4-35b-a3b"`, and load the model before
-running `label`:
+Download `qwen/qwen4-35b-a3b` in LM Studio, with its draft model, and set `MODEL`
+in `crates/label/src/job.rs` to `"qwen/qwen4-35b-a3b"`. `label` then loads it by
+itself. To load it ahead of time:
 
 ```
 lms load qwen/qwen4-35b-a3b -c 1048576 --parallel 4
@@ -109,7 +109,6 @@ lms load qwen/qwen4-35b-a3b -c 1048576 --parallel 4
 
 - LM Studio runs it on Splash, even when oMLX is the engine selected for MLX
   models. It loads the build selected in LM Studio, 4-bit or 8-bit.
-- `label` can't load it by itself: it asks for MTP, and Splash refuses.
 - `label` can't use oMLX yet. oMLX runs the build when LM Studio's Python SDK
   loads it by its folder, `lmstudio-community/Qwen4-35B-A3B-MLX-8bit`, but then
   LM Studio's model list doesn't show it as loaded, and `label` stops. The runs
@@ -117,31 +116,34 @@ lms load qwen/qwen4-35b-a3b -c 1048576 --parallel 4
 
 ## Listing the choices in the prompt
 
-The prompt asks each question without its choices. They are only in the schema,
-which limits what the model can write, so the model can't know them before it
-answers. It shows most in `role`: for a manual QA job, the reason says the work
-is testing, and the answer is "other".
+The prompt lists the choices after each question. The runs above are from before
+it did. The choices were only in the schema, which limits what the model can
+write, so the model couldn't know them before it answered. It showed most in
+`role`: for a manual QA job, the reason said the work is testing, and the answer
+was "other".
 
-The 4-bit build read the same 100 postings again, with the choices after each
-question:
+The same 100 postings on the M5 Max, without the choices in the prompt and with
+them:
 
-|                                                          | oMLX     | oMLX, choices listed | Splash   | Splash, choices listed |
-|----------------------------------------------------------|----------|----------------------|----------|------------------------|
-| Right, of the disputed answers                           | 27 of 64 | 54 of 64             | 31 of 64 | 52 of 63               |
-| `role` fits `Primary Keyword`, where one choice is clear | 46 of 77 | 71 of 77             | 43 of 77 | 70 of 76               |
-| `years_required` agrees with `Exp Years`                 | 54%      | 73%                  | 65%      | 71%                    |
-| `english_level` agrees with `English Level`              | 47%      | 50%                  | 54%      | 48%                    |
-| Failed answers                                           | 0        | 0                    | 0        | 1                      |
-| Time                                                     | 7.4 min  | 9.1 min              | 3.6 min  | 4.5 min                |
+|                                                          | oMLX, 4-bit | with choices | Splash, 4-bit | with choices | Splash, 8-bit | with choices |
+|----------------------------------------------------------|-------------|--------------|---------------|--------------|---------------|--------------|
+| Right, of the disputed answers                           | 27 of 64    | 54 of 64     | 31 of 64      | 52 of 63     | 38 of 64      | 55 of 62     |
+| `role` fits `Primary Keyword`, where one choice is clear | 46 of 77    | 71 of 77     | 43 of 77      | 70 of 76     | 53 of 77      | 71 of 76     |
+| `years_required` agrees with `Exp Years`                 | 54%         | 73%          | 65%           | 71%          | 57%           | 70%          |
+| `english_level` agrees with `English Level`              | 47%         | 50%          | 54%           | 48%          | 59%           | 50%          |
+| Failed answers                                           | 0           | 0            | 0             | 1            | 0             | 1            |
+| Time                                                     | 7.4 min     | 9.1 min      | 3.6 min       | 4.5 min      | 5.0 min       | 5.3 min      |
 
-It helps more than a larger build or another engine does, and takes about a
-quarter longer, because the model reasons more. The failed answer was cut off at
-`MAX_TOKENS`. `seniority` doesn't improve: the model still works out a level from
-the years asked for. The disputed answers were picked where the runs without the
-choices disagreed, which favors the new runs. The other rows don't have that
-problem.
+- It helps more than a larger build or another engine does.
+- It takes longer, by about a quarter with the 4-bit build and 6% with the 8-bit
+  one, because the model reasons more. The two failed answers were cut off at
+  `MAX_TOKENS`. The next run asks about them again.
+- `seniority` doesn't improve. The 4-bit build still works out a level from the
+  years asked for.
+- The disputed answers were picked where the runs without the choices disagreed,
+  which favors the runs with them. The other rows don't have that problem.
 
-`label` doesn't list the choices yet.
+The last run is `label` as it is now, loading the model by itself.
 
 ## Which answers are right
 

@@ -33,11 +33,17 @@ pub fn schema(fields: &[Field]) -> Json {
     schema::object(properties)
 }
 
-/// The message the model gets for one text: `task`, how to answer, the questions, then the text.
+/// The message the model gets for one text: `task`, how to answer, the questions
+/// with their choices, then the text.
 pub fn prompt(task: &str, fields: &[Field], text: &str) -> String {
     let questions: String = fields
         .iter()
-        .map(|field| format!("- {}: {}\n", field.name, field.question))
+        .map(|field| {
+            // The schema limits the answer to the choices, but the model doesn't
+            // see the schema. Without this list it has to guess what they are.
+            let choices = field.choices.join(", ");
+            format!("- {}: {} Choices: {choices}.\n", field.name, field.question)
+        })
         .collect();
     format!(
         "{task}\n\n\
@@ -140,6 +146,17 @@ mod tests {
                 "would_return",
             ]
         );
+    }
+
+    #[test]
+    fn the_prompt_lists_each_question_with_its_choices() {
+        let prompt = prompt("Read this review.", FIELDS, "Lovely stay.");
+        assert!(prompt.starts_with("Read this review.\n\n"));
+        assert!(prompt.contains(
+            "- sleep_quality: How well did the writer sleep? Choices: well, badly.\n\
+             - would_return: Would the writer stay again? Choices: yes, no.\n"
+        ));
+        assert!(prompt.ends_with("Text: Lovely stay."));
     }
 
     #[test]

@@ -18,14 +18,14 @@ In "Uses", `structured` means the library, steps 3 to 6.
 |    9 | `crates/label/Cargo.toml`              |    10 | 1                                   |
 |   10 | `crates/label/src/lib.rs`              |    18 |                                     |
 |   11 | `crates/label/src/text.rs`             |   116 |                                     |
-|   12 | `crates/label/src/answer.rs`           |   175 | `rusticpie`, `structured`           |
+|   12 | `crates/label/src/answer.rs`           |   192 | `rusticpie`, `structured`           |
 |   13 | `crates/label/src/output.rs`           |   274 | `rusticpie`, `structured`, 12       |
 |   14 | `crates/label/src/job.rs`              |   405 | `structured`, 12                    |
 |   15 | `crates/label/src/progress.rs`         |   189 | `rusticpie`, `structured`, 13       |
-|   16 | `crates/label/src/run.rs`              |   385 | `rusticpie`, `structured`, 11 to 15 |
+|   16 | `crates/label/src/run.rs`              |   386 | `rusticpie`, `structured`, 11 to 15 |
 |   17 | `crates/label/src/main.rs`             |   461 | 12 to 16                            |
 
-About 2,630 lines, about 720 of them tests. For a quick tour, read `recipe.rs`
+About 2,650 lines, about 740 of them tests. For a quick tour, read `recipe.rs`
 (step 7), then `ask_json` in `ask.rs` (step 6), then the `Structured` trait in
 `lib.rs` (step 5).
 

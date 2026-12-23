@@ -18,8 +18,9 @@ cargo run --release -p label -- --job NAME <texts.txt> <labels.jsonl> [--batch N
 ## Jobs
 
 A job is a name, a task such as "Read this hotel review, then answer each
-question about it.", and fields: questions with fixed choices. The jobs are in
-`crates/label/src/job.rs`. [Examples](examples.md) has a dataset for each.
+question about it.", and fields: questions with fixed choices. The model gets
+each question with its choices. The jobs are in `crates/label/src/job.rs`.
+[Examples](examples.md) has a dataset for each.
 
 ### hotel-reviews
 
