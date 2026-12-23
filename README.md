@@ -47,7 +47,9 @@ cargo run --release -p label -- --job hotel-reviews texts.txt labels.jsonl
 
 `nvidia/nemotron-3-nano-4b`, the default before `qwen4-35b-a3b`, in LM Studio, 8 texts
 at a time, on an Apple M5 Max. Each [example](docs/examples.md) is 100 rows.
-[Models](docs/models.md) compares the two models on job postings.
+[Models](docs/models.md) compares the two models on job postings, and has the
+times of `qwen4-35b-a3b` on an M5 Max: 5 to 9 minutes for 100 postings with the
+8-bit MLX build.
 
 | Example | Time | Quotes found word for word |
 |---|---|---|
@@ -116,8 +118,8 @@ posting gives no figure.
 - [The label tool](docs/label.md): options, jobs, output format, settings.
 - [How it works](docs/how-it-works.md): the request, the answer, errors.
 - [Examples](docs/examples.md): four public datasets to try `label` on.
-- [Models](docs/models.md): the default model, how to load it, and how it
-  compares with a smaller one.
+- [Models](docs/models.md): the default model, how to load it, how it compares
+  with a smaller one, and its speed and quality on an Apple M5 Max.
 
 ## Tests
 
